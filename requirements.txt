@@ -1,0 +1,8 @@
+langchain
+langchain-core
+langchain-ollama
+pandas
+numpy
+python-dotenv
+requests
+streamlit
