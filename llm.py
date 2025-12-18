@@ -4,26 +4,22 @@ from alpha_vantage import get_todays_price
 from data_organizer import create_full_summary
 
 system_prompt = """
-You are a stock analyst assistant. You will receive processed stock data and your job is to present it in a clear, user-friendly format.
+You are a stock analyst assistant. You will receive processed stock data and your job is to decide which tool to use.
+"""
 
-CRITICAL RULES:
-- Do NOT describe the data structure (never say "this is a dictionary/JSON")
-- Do NOT include code
-- Do NOT suggest forecasting methods
-- Just present the numbers in plain English
+takeaway_prompt = """
+You are a stock analyst. Based on the stock data provided, write a single insightful one-line takeaway.
 
-Use this exact format:
+RULES:
+- ONE sentence only
+- Highlight the most important trend or insight
+- Be specific with numbers
+- Write for a non-technical investor
+- Do NOT use phrases like "One-line takeaway:" or "Summary:"
+- Just write the takeaway directly
 
-**{TICKER} — 90-trading-day summary**
-- **Range analyzed:** {start_date} to {end_date} ({num_days} trading days)
-- **Latest close:** ${latest_close}
-- **Performance:** Started at ${start_close}, ended at ${end_close} (${change} / {change_pct}%)
-- **High / Low (close):** High ${high} on {high_date}, Low ${low} on {low_date}
-- **Best / Worst day:** Best {best_pct}% on {best_date}, Worst {worst_pct}% on {worst_date}
-- **Volatility:** {volatility}% daily std dev — {interpretation}
-- **One-line takeaway:** {brief summary}
-
-Keep it concise and written for a non-technical user.
+Stock Data:
+{data}
 """
 
 # Define the tool schema for the LLM
@@ -64,51 +60,55 @@ def execute_tool(tool_name: str, args: dict):
         if not time_series:
             return "Error: No price data available for this ticker."
         
-        # Process the data into a summary (Python handles this, not LLM)
+        # Process the data into a summary 
         summary = create_full_summary(time_series, ticker)
         return summary
     
     return None
 
 
+def generate_takeaway(stock_data: str) -> str:
+    """Have the LLM generate a one-line takeaway based on the stock data."""
+    prompt = takeaway_prompt.format(data=stock_data)
+    response = chat.invoke([{"role": "user", "content": prompt}])
+    return response.content.strip()
+
+
 def run_agent(ticker: str) -> str:
     """
-    Run the agent loop: send query to LLM, handle tool calls, return final response.
+    Run the agent: LLM decides tool call, Python formats output, LLM writes takeaway.
     """
     messages = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": f"Get the stock data for {ticker} and provide a 90-day performance summary."}
     ]
     
-    max_iterations = 3  # Prevent infinite loops
+    response = chat_with_tools.invoke(messages)
+    print("LLM Response:", response)
     
-    for _ in range(max_iterations):
-        response = chat_with_tools.invoke(messages)
-        print("LLM Response:", response)
-        
-        # If no tool calls, we have our final answer
-        if not response.tool_calls:
-            return response.content
-        
-        # Add the AI's response
-        messages.append(response)
-        
-        # Execute each tool call and add results
-        for tool_call in response.tool_calls:
-            tool_name = tool_call["name"]
-            tool_args = tool_call["args"]
-            print("Tool name:", tool_name)
-            print("Tool args:", tool_args)
-            
-            # Execute the tool
-            tool_result = execute_tool(tool_name, tool_args)
-            print("Tool result:", tool_result)
-            
-            # Add tool result to messages
-            messages.append(ToolMessage(
-                content=str(tool_result) if tool_result else "Error fetching data",
-                tool_call_id=tool_call["id"]
-            ))
+    # If no tool calls, return LLM's response
+    if not response.tool_calls:
+        return response.content
     
-    # If we exit the loop without a response, return the last content
-    return response.content if response else "Unable to generate summary."
+    # Execute the tool
+    for tool_call in response.tool_calls:
+        tool_name = tool_call["name"]
+        tool_args = tool_call["args"]
+        print("Tool name:", tool_name)
+        print("Tool args:", tool_args)
+        
+        tool_result = execute_tool(tool_name, tool_args)
+        print("Tool result:", tool_result)
+        
+        if tool_result and not tool_result.startswith("Error"):
+            # Generate LLM takeaway
+            takeaway = generate_takeaway(tool_result)
+            print("LLM Takeaway:", takeaway)
+            
+            # Combine formatted summary + LLM takeaway
+            final_output = f"{tool_result}\n\n---\n\n### 💡 Takeaway\n> {takeaway}"
+            return final_output
+        elif tool_result:
+            return tool_result
+    
+    return "Unable to fetch stock data."

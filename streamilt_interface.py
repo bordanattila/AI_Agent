@@ -1,17 +1,18 @@
 import streamlit as st
 from llm import run_agent
 
-st.title("Stock Price Tracker")
+st.set_page_config(page_title="Stock Price Tracker", page_icon="📈", layout="centered")
+
+st.title("📈 Stock Price Tracker")
 st.write("Enter a ticker symbol and the AI will analyze its performance.")
 
 ticker = st.text_input("Enter a ticker symbol (e.g., AAPL, MSFT, GOOGL)")
 
 if ticker:
-    with st.spinner(f"Analyzing {ticker}..."):
+    with st.spinner(f"Analyzing {ticker.upper()}..."):
         try:
             result = run_agent(ticker)
-            st.subheader(f"Analysis for {ticker}")
-            st.write(result)
+            st.markdown(result, unsafe_allow_html=True)
         except Exception as e:
             st.error(f"Error analyzing {ticker}: {e}")
 else:

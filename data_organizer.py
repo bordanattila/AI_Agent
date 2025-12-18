@@ -46,6 +46,10 @@ def create_full_summary(time_series_data: dict, ticker: str, days: int = 90) -> 
         df = df.tail(days)
         num_days = len(df)
         
+        print(df.head())
+        print(df.tail())
+
+
         if num_days == 0:
             return "Error: No valid data after processing"
         
@@ -59,6 +63,10 @@ def create_full_summary(time_series_data: dict, ticker: str, days: int = 90) -> 
         end_close = df["close"].iloc[-1]
         total_change = end_close - start_close
         total_change_pct = (total_change / start_close) * 100
+        last_day_open = df["open"].iloc[-1]
+        last_day_close = df["close"].iloc[-1]
+        last_day_change = last_day_close - last_day_open
+        last_day_change_pct = (last_day_change / last_day_open) * 100
         
         # High and low
         high_idx = df["close"].idxmax()
@@ -94,30 +102,55 @@ def create_full_summary(time_series_data: dict, ticker: str, days: int = 90) -> 
         else:
             vol_interpretation = "High volatility, significant price swings"
         
-        # Build the summary string
+        # Determine color for total change (green for positive, red for negative)
+        change_color = "#00c853" if total_change >= 0 else "#ff1744"
+        last_day_color = "#00c853" if last_day_change >= 0 else "#ff1744"
+        
+        # Build the summary string with markdown/HTML styling
         summary = f"""
-STOCK SUMMARY FOR {ticker.upper()}
-================================
-Ticker: {ticker.upper()}
-Analysis Period: {start_date} to {end_date}
-Trading Days Analyzed: {num_days}
+## 📊 {ticker.upper()} — Stock Summary
 
-PRICE DATA:
-- Start Close: ${start_close:.2f}
-- End Close (Latest): ${end_close:.2f}
-- Total Change: ${total_change:+.2f} ({total_change_pct:+.2f}%)
+---
 
-PERIOD EXTREMES:
-- Highest Close: ${period_high:.2f} on {high_date}
-- Lowest Close: ${period_low:.2f} on {low_date}
+### 📅 Last Trading Day
+| Metric | Value |
+|--------|-------|
+| Open | <span style="color: #2196f3; font-weight: bold;">${last_day_open:.2f}</span> |
+| Close | <span style="color: #2196f3; font-weight: bold;">${last_day_close:.2f}</span> |
+| Change | <span style="color: {last_day_color}; font-weight: bold;">${last_day_change:+.2f} ({last_day_change_pct:+.2f}%)</span> |
 
-DAILY PERFORMANCE:
-- Best Day: {best_return:+.2f}% on {best_date}
-- Worst Day: {worst_return:+.2f}% on {worst_date}
+---
 
-VOLATILITY:
-- Daily Std Dev: {volatility:.2f}%
-- Interpretation: {vol_interpretation}
+### 📈 90-Day Performance
+**Period:** `{start_date}` → `{end_date}` ({num_days} trading days)
+
+| Metric | Value |
+|--------|-------|
+| Start Close | <span style="color: #2196f3; font-weight: bold;">${start_close:.2f}</span> |
+| End Close | <span style="color: #2196f3; font-weight: bold;">${end_close:.2f}</span> |
+| Total Change | <span style="color: {change_color}; font-weight: bold;">${total_change:+.2f} ({total_change_pct:+.2f}%)</span> |
+
+---
+
+### 🎯 Period Extremes
+| | Price | Date |
+|--|-------|------|
+| 🔺 Highest | <span style="color: #00c853; font-weight: bold;">${period_high:.2f}</span> | {high_date} |
+| 🔻 Lowest | <span style="color: #ff1744; font-weight: bold;">${period_low:.2f}</span> | {low_date} |
+
+---
+
+### 📊 Daily Performance
+| | Return | Date |
+|--|--------|------|
+| ✅ Best Day | <span style="color: #00c853; font-weight: bold;">{best_return:+.2f}%</span> | {best_date} |
+| ❌ Worst Day | <span style="color: #ff1744; font-weight: bold;">{worst_return:+.2f}%</span> | {worst_date} |
+
+---
+
+### 📉 Volatility
+- **Daily Std Dev:** <span style="color: #ff9800; font-weight: bold;">{volatility:.2f}%</span>
+- **Assessment:** {vol_interpretation}
 """
         return summary.strip()
     
