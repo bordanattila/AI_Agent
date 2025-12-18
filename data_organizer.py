@@ -1,6 +1,8 @@
 import pandas as pd
 import numpy as np
 
+from alpha_vantage import get_ticker_name
+
 
 def create_full_summary(time_series_data: dict, ticker: str, days: int = 90) -> str:
     """
@@ -106,52 +108,65 @@ def create_full_summary(time_series_data: dict, ticker: str, days: int = 90) -> 
         change_color = "#00c853" if total_change >= 0 else "#ff1744"
         last_day_color = "#00c853" if last_day_change >= 0 else "#ff1744"
         
-        # Build the summary string with markdown/HTML styling
+        # Build the summary string with compact responsive HTML/CSS layout
         summary = f"""
-## 📊 {ticker.upper()} — Stock Summary
+<style>
+.stock-header {{ text-align: center; margin-bottom: 1rem; }}
+.stock-grid {{ display: grid; grid-template-columns: 1fr; gap: 0.75rem; }}
+@media (min-width: 768px) {{ .stock-grid {{ grid-template-columns: 1fr 1fr; }} }}
+.card {{ background: rgba(255,255,255,0.03); border-radius: 8px; padding: 0.75rem; border: 1px solid rgba(255,255,255,0.1); }}
+.card h4 {{ margin: 0 0 0.5rem 0; font-size: 0.9rem; opacity: 0.8; }}
+.metric-row {{ display: flex; justify-content: space-between; padding: 0.25rem 0; border-bottom: 1px solid rgba(255,255,255,0.05); }}
+.metric-row:last-child {{ border-bottom: none; }}
+.metric-label {{ opacity: 0.7; font-size: 0.85rem; }}
+.metric-value {{ font-weight: bold; font-size: 0.85rem; }}
+.green {{ color: #00c853; }}
+.red {{ color: #ff1744; }}
+.blue {{ color: #2196f3; }}
+.orange {{ color: #ff9800; }}
+.full-width {{ grid-column: 1 / -1; }}
+</style>
 
----
+<div class="stock-header">
+<h2>📊 {ticker.upper()} ({get_ticker_name(ticker)})</h2>
+<small style="opacity: 0.6;">{start_date} → {end_date} ({num_days} trading days)</small>
+</div>
 
-### 📅 Last Trading Day
-| Metric | Value |
-|--------|-------|
-| Open | <span style="color: #2196f3; font-weight: bold;">${last_day_open:.2f}</span> |
-| Close | <span style="color: #2196f3; font-weight: bold;">${last_day_close:.2f}</span> |
-| Change | <span style="color: {last_day_color}; font-weight: bold;">${last_day_change:+.2f} ({last_day_change_pct:+.2f}%)</span> |
+<div class="stock-grid">
+<div class="card">
+<h4>📅 Last Trading Day</h4>
+<div class="metric-row"><span class="metric-label">Open</span><span class="metric-value blue">${last_day_open:.2f}</span></div>
+<div class="metric-row"><span class="metric-label">Close</span><span class="metric-value blue">${last_day_close:.2f}</span></div>
+<div class="metric-row"><span class="metric-label">Change</span><span class="metric-value {'green' if last_day_change >= 0 else 'red'}">${last_day_change:+.2f} ({last_day_change_pct:+.2f}%)</span></div>
+</div>
 
----
+<div class="card">
+<h4>📈 90-Day Performance</h4>
+<div class="metric-row"><span class="metric-label">Start</span><span class="metric-value blue">${start_close:.2f}</span></div>
+<div class="metric-row"><span class="metric-label">End</span><span class="metric-value blue">${end_close:.2f}</span></div>
+<div class="metric-row"><span class="metric-label">Change</span><span class="metric-value {'green' if total_change >= 0 else 'red'}">${total_change:+.2f} ({total_change_pct:+.2f}%)</span></div>
+</div>
 
-### 📈 90-Day Performance
-**Period:** `{start_date}` → `{end_date}` ({num_days} trading days)
+<div class="card">
+<h4>🎯 Period Extremes</h4>
+<div class="metric-row"><span class="metric-label green">▲</span><span>High</span><span class="metric-value green">${period_high:.2f} <small style="opacity:0.6;">({high_date})</small></span></div>
+<div class="metric-row"><span class="metric-label red">▼</span><span>Low</span><span class="metric-value red">${period_low:.2f} <small style="opacity:0.6;">({low_date})</small></span></div>
+</div>
 
-| Metric | Value |
-|--------|-------|
-| Start Close | <span style="color: #2196f3; font-weight: bold;">${start_close:.2f}</span> |
-| End Close | <span style="color: #2196f3; font-weight: bold;">${end_close:.2f}</span> |
-| Total Change | <span style="color: {change_color}; font-weight: bold;">${total_change:+.2f} ({total_change_pct:+.2f}%)</span> |
+<div class="card">
+<h4>📊 Daily Swings</h4>
+<div class="metric-row"><span class="metric-label">✅ Best</span><span class="metric-value green">{best_return:+.2f}% <small style="opacity:0.6;">({best_date})</small></span></div>
+<div class="metric-row"><span class="metric-label">❌ Worst</span><span class="metric-value red">{worst_return:+.2f}% <small style="opacity:0.6;">({worst_date})</small></span></div>
+</div>
 
----
-
-### 🎯 Period Extremes
-| | Price | Date |
-|--|-------|------|
-| 🔺 Highest | <span style="color: #00c853; font-weight: bold;">${period_high:.2f}</span> | {high_date} |
-| 🔻 Lowest | <span style="color: #ff1744; font-weight: bold;">${period_low:.2f}</span> | {low_date} |
-
----
-
-### 📊 Daily Performance
-| | Return | Date |
-|--|--------|------|
-| ✅ Best Day | <span style="color: #00c853; font-weight: bold;">{best_return:+.2f}%</span> | {best_date} |
-| ❌ Worst Day | <span style="color: #ff1744; font-weight: bold;">{worst_return:+.2f}%</span> | {worst_date} |
-
----
-
-### 📉 Volatility
-- **Daily Std Dev:** <span style="color: #ff9800; font-weight: bold;">{volatility:.2f}%</span>
-- **Assessment:** {vol_interpretation}
+<div class="card full-width">
+<h4>📉 Volatility</h4>
+<div class="metric-row"><span class="metric-label">Daily Std Dev</span><span class="metric-value orange">{volatility:.2f}%</span></div>
+<div class="metric-row"><span class="metric-label">Assessment</span><span class="metric-value">{vol_interpretation}</span></div>
+</div>
+</div>
 """
+        
         return summary.strip()
     
     except Exception as e:
